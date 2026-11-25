@@ -18,7 +18,7 @@ rectangle "Інтернет-магазин MiniShop" {
 
     usecase "UC-04\nПереглянути підсумок\nзамовлення" as UC04
 
-    usecase "UC-05\nПовторно підтвердити\nвартість замовлення" as UC05
+    usecase "UC-05\nПовторно підтвердити\nзамовлення" as UC05
 
     usecase "UC-06\nПереглянути власні\nзамовлення та їх деталі" as UC06
 }
@@ -29,7 +29,7 @@ Customer -- UC03
 Customer -- UC06
 
 UC03 ..> UC04 : <<include>>
-UC05 ..> UC03 : <<extend>>\n[вартість змінилася]
+UC05 ..> UC03 : <<extend>>\n[ціна хоча б одного товару змінилася]
 
 note bottom of Customer
     Передумова UC-03:
