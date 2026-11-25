@@ -31,8 +31,8 @@ Customer -- UC06
 UC03 ..> UC04 : <<include>>
 UC05 ..> UC03 : <<extend>>\n[вартість змінилася]
 
-note bottom of UC03
-    Передумова:
+note bottom of Customer
+    Передумова UC-03:
     покупець авторизований.
 end note
 
