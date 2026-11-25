@@ -30,4 +30,4 @@
 
 Історія роботи з AI: [ai/](ai/)
 
-**Здача:** посилання на GitHub Pull Request буде додано після його створення.
+**Здача:** https://github.com/RomanBychenko/minishop-er/pull/3
