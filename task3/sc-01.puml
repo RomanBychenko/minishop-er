@@ -1,0 +1,218 @@
+@startuml
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+hide footbox
+autonumber
+title SC-01 — Успішне оформлення замовлення\nUC-03 «Оформити замовлення»
+actor "Customer" as C
+boundary "ShopUI" as UI
+control "OrderService" as S
+participant "TemporaryOrder\n(серверна сесія)" as T
+participant "ProductRepository" as P
+participant "OrderRepository" as R
+database "Database" as DB
+note over C,T
+  Покупець авторизований; customerId і sessionId — з серверної сесії.
+  TemporaryOrder не є постійною сутністю ER-моделі.
+end note
+note over T,DB
+  Given: тимчасові позиції відсутні; у БД уже є оформлене замовлення.
+  Миша — 500 грн; Клавіатура — 1000 грн; Кабель — 100 грн.
+end note
+loop [три додавання за Gherkin, послідовно]
+  note over C,UI
+    1. Миша × 2 → 1 позиція, 1000 грн.
+    2. Клавіатура × 1 → 2 позиції, 2000 грн.
+    3. Кабель × 1 → 3 позиції, 2100 грн.
+  end note
+C -> UI: Додати товар (productId, qty)
+activate UI
+UI -> S: addItem(productId, qty)
+activate S
+S -> S: validateQuantity(qty)
+alt [qty — ціле число > 0]
+  S -> P: findProduct(productId)
+  activate P
+  P -> DB: readProduct(productId)
+  activate DB
+  DB --> P: productId, price
+  deactivate DB
+  P --> S: productId, price
+  deactivate P
+  S -> S: result = validAdd(productId, qty, price)
+else [qty некоректна]
+  S -> S: result = invalidQuantity
+end
+S -> T: applyAddResult(sessionId, result)
+activate T
+alt [result = validAdd]
+  alt [позиція з productId вже існує]
+    T -> T: quantity = quantity + qty
+    note right of T: Одна позиція; її показана ціна зберігається.
+  else [позиція відсутня]
+    T -> T: createTemporaryItem(productId, qty, price)
+  end
+  T -> T: calculateTotal()
+else [result = invalidQuantity]
+  note right of T: Не створювати і не змінювати позицію.
+end
+T --> S: summary(items, total)
+deactivate T
+S --> UI: addResult(summary, errorIfInvalid)
+deactivate S
+alt [кількість коректна]
+  UI --> C: Оновлений підсумок (позиції, кількості, сума)
+else [кількість некоректна]
+  UI --> C: Некоректна кількість; попередній підсумок
+end
+deactivate UI
+end
+C -> UI: Видалити Кабель
+activate UI
+UI -> S: removeItem(cableId)
+activate S
+S -> T: removeItem(sessionId, cableId)
+activate T
+T -> T: calculateTotal()
+T --> S: summary(items, total)
+deactivate T
+S --> UI: summary(2 позиції, Кабель відсутній; 2000 грн)
+deactivate S
+UI --> C: 2 позиції, Кабель відсутній; 2000 грн
+deactivate UI
+C -> UI: Змінити кількість Миші на 3
+activate UI
+UI -> S: changeQuantity(mouseId, 3)
+activate S
+S -> S: validateQuantity(3)
+S -> T: setQuantity(sessionId, mouseId, 3)
+activate T
+T -> T: calculateTotal()
+T --> S: summary(Миша × 3, Клавіатура × 1, 2500 грн)
+deactivate T
+S --> UI: summary(items, 2500 грн)
+deactivate S
+UI --> C: Миша × 3, Клавіатура × 1; 2500 грн
+deactivate UI
+note over T,DB: До підтвердження нових PURCHASE_ORDER та ORDER_ITEM немає.
+loop [поки немає успіху чи переривання; кожна спроба — дія покупця]
+C -> UI: Підтвердити показані позиції та ціни
+activate UI
+UI -> S: confirmOrder()
+activate S
+S -> T: getSnapshot(sessionId)
+activate T
+T --> S: items(productId, quantity, shownPrice)
+deactivate T
+S -> S: isNonEmpty(items)
+alt [позицій немає]
+  S -> S: result = emptyOrder
+else [позиції є]
+  S -> R: confirmAndSave(customerId, items)
+  activate R
+  R -> DB: beginTransaction()
+  activate DB
+  DB --> R: tx або beginFailed
+  alt [транзакцію не відкрито]
+    R -> R: result = saveFailed
+  else [транзакцію відкрито]
+    R -> P: getCurrentPricesForUpdate(tx, productIds)
+    activate P
+    P -> DB: readAndLockProductPrices(tx, productIds)
+    DB --> P: currentPrices або error
+    P --> R: currentPrices або error
+    deactivate P
+    alt [помилка отримання цін]
+      R -> DB: rollback(tx)
+      DB --> R: rolledBack
+      R -> R: result = saveFailed
+    else [ціна хоча б одного товару відрізняється від shownPrice]
+      R -> DB: rollback(tx)
+      DB --> R: rolledBack; блокування знято
+      R -> R: result = pricesChanged(currentPrices)
+      note right of R: Записи замовлення не створено.
+    else [усі ціни збігаються]
+      R -> R: buildOrder(customerId, NEW, created_at)\nbuildItems(productId, quantity, currentPrice)
+      note over R,DB
+        order_id і item_id — унікальні string у відповідних сутностях.
+        created_at — момент оформлення; одна позиція на productId.
+        unit_price = перевірена ціна; зв'язки з CUSTOMER, PRODUCT
+        та PURCHASE_ORDER відповідають ER-моделі.
+      end note
+      R -> DB: insertOrderAndItemsAndCommit(tx, order, items)
+      DB --> R: committed(orderId) або notCommitted(error)
+      alt [commit успішний]
+        R -> R: result = success(orderId)
+      else [запис або commit завершився помилкою без commit]
+        R -> DB: rollbackIfActive(tx)
+        DB --> R: noPartialRecords; блокування знято
+        R -> R: result = saveFailed
+      end
+    end
+  end
+  deactivate DB
+  R --> S: result
+  deactivate R
+  note over S,DB: Немає відкритої транзакції до відповіді покупцю.
+  S -> T: applyConfirmationResult(sessionId, result)
+  activate T
+  alt [result = pricesChanged]
+    T -> T: replaceShownPrices(result.currentPrices)\ncalculateTotal()
+    note right of T: Товари й кількості залишаються без змін.
+  else [result = success]
+    T -> T: clear()
+  else [result = saveFailed]
+    note right of T: Тимчасові позиції залишаються без змін.
+  end
+  T --> S: updatedSummary / cleared / unchanged
+  deactivate T
+  opt [result = pricesChanged]
+    S -> S: result = reconfirmRequired(updatedSummary)
+  end
+end
+S --> UI: result
+deactivate S
+alt [reconfirmRequired]
+  UI --> C: Оновлені ціни, сума; підтвердьте повторно
+else [success]
+  UI --> C: Замовлення оформлено; номер orderId
+else [saveFailed]
+  UI --> C: Не вдалося зберегти; можна повторити
+else [emptyOrder]
+  UI --> C: Порожнє замовлення оформити неможливо
+end
+deactivate UI
+opt [успіх за даними SC-01]
+  note over R,DB
+    Один новий PURCHASE_ORDER поточного покупця, статус NEW.
+    Рівно два нові ORDER_ITEM: Миша (3, 500), Клавіатура (1, 1000).
+    Нові ID не збігаються з ID попередніх записів.
+    Сума = 2500 грн; раніше оформлене замовлення не змінюється.
+  end note
+end
+end
+note over C,UI: Цикл завершується після успіху або переривання покупцем.
+opt [покупець перериває оформлення до успішного запису]
+C -> UI: Перервати оформлення
+activate UI
+UI -> S: cancelCheckout()
+activate S
+S -> T: clear(sessionId)
+activate T
+T --> S: cleared
+deactivate T
+S --> UI: cancelled
+deactivate S
+UI --> C: Оформлення перервано
+deactivate UI
+note over S,T: Немає нових PURCHASE_ORDER / ORDER_ITEM.
+end
+opt [замовлення успішно оформлене; наступна зміна ціни з Gherkin]
+  note over DB
+    Зовнішня подія: PRODUCT.price для Миші стає 600 грн.
+    Оформлена позиція ORDER_ITEM.unit_price залишається 500 грн.
+    Сума за збереженими quantity та unit_price: 3 × 500 + 1 × 1000 = 2500 грн.
+    Управління каталогом не моделюється.
+  end note
+end
+@enduml

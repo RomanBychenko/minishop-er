@@ -1,0 +1,53 @@
+@startuml
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+hide footbox
+autonumber
+title SC-04 — Введення некоректної кількості\nUC-03 «Оформити замовлення»
+actor "Customer" as C
+boundary "ShopUI" as UI
+control "OrderService" as S
+participant "TemporaryOrder\n(серверна сесія)" as T
+note over C,T
+  Покупець авторизований; customerId і sessionId — з серверної сесії.
+  TemporaryOrder не є постійною сутністю ER-моделі.
+end note
+note over T
+  Given: одна позиція Миші, quantity = 1, shownPrice = 500 грн.
+  Загальна вартість — 500 грн.
+end note
+loop [послідовно qty = 0, -2, 1.5]
+C -> UI: Змінити кількість Миші на qty
+activate UI
+UI -> S: changeQuantity(mouseId, qty)
+activate S
+S -> S: validateQuantity(qty)
+alt [qty не є цілим числом > 0]
+  S -> T: getSummary(sessionId)
+  activate T
+  T --> S: unchangedSummary(Миша × 1, 500 грн)
+  deactivate T
+  note over S,T: Немає запису чи видалення; 1 позиція, quantity = 1.
+end
+S --> UI: invalidQuantity(unchangedSummary)
+deactivate S
+UI --> C: Некоректна кількість; Миша × 1; 500 грн
+deactivate UI
+note over S,T: Після кожної спроби нових PURCHASE_ORDER і ORDER_ITEM немає.
+end
+opt [покупець перериває оформлення до успішного запису]
+C -> UI: Перервати оформлення
+activate UI
+UI -> S: cancelCheckout()
+activate S
+S -> T: clear(sessionId)
+activate T
+T --> S: cleared
+deactivate T
+S --> UI: cancelled
+deactivate S
+UI --> C: Оформлення перервано
+deactivate UI
+note over S,T: Немає нових PURCHASE_ORDER / ORDER_ITEM.
+end
+@enduml
