@@ -32,29 +32,28 @@ UI -> S: confirmOrder()
 activate S
 S -> T: getSnapshot(sessionId)
 activate T
-T --> S: items = []
+T --> S: emptyList
 deactivate T
-alt [items порожні]
-  S -> S: result = emptyOrder
-  note over S,T: Немає викликів репозиторію запису; PURCHASE_ORDER та ORDER_ITEM не створюються.
-end
+note over S,T: За сценарієм items порожні після видалення останньої позиції.
+S -> S: isNonEmpty(items) = false
 S --> UI: emptyOrder
 deactivate S
 UI --> C: Порожнє замовлення оформити неможливо
 deactivate UI
-opt [покупець перериває оформлення до успішного запису]
-C -> UI: Перервати оформлення
-activate UI
-UI -> S: cancelCheckout()
-activate S
-S -> T: clear(sessionId)
-activate T
-T --> S: cleared
-deactivate T
-S --> UI: cancelled
-deactivate S
-UI --> C: Оформлення перервано
-deactivate UI
-note over S,T: Немає нових PURCHASE_ORDER / ORDER_ITEM.
+note over S,T: PURCHASE_ORDER та ORDER_ITEM не створюються.
+opt Покупець перериває оформлення до успішного запису
+  C -> UI: Перервати оформлення
+  activate UI
+  UI -> S: cancelCheckout()
+  activate S
+  S -> T: clear(sessionId)
+  activate T
+  T --> S: cleared
+  deactivate T
+  S --> UI: cancelled
+  deactivate S
+  UI --> C: Оформлення перервано
+  deactivate UI
+  note over S,T: Нових PURCHASE_ORDER та ORDER_ITEM немає.
 end
 @enduml

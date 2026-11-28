@@ -16,38 +16,36 @@ note over T
   Given: одна позиція Миші, quantity = 1, shownPrice = 500 грн.
   Загальна вартість — 500 грн.
 end note
-loop [послідовно qty = 0, -2, 1.5]
-C -> UI: Змінити кількість Миші на qty
-activate UI
-UI -> S: changeQuantity(mouseId, qty)
-activate S
-S -> S: validateQuantity(qty)
-alt [qty не є цілим числом > 0]
+loop Три спроби послідовно: qty = 0, -2, 1.5
+  C -> UI: Змінити кількість Миші на qty
+  activate UI
+  UI -> S: changeQuantity(mouseId, qty)
+  activate S
+  S -> S: validateQuantity(qty) = false
+  note right of S: Жодне із заданих значень не є додатним цілим числом.
   S -> T: getSummary(sessionId)
   activate T
   T --> S: unchangedSummary(Миша × 1, 500 грн)
   deactivate T
-  note over S,T: Немає запису чи видалення; 1 позиція, quantity = 1.
+  S --> UI: invalidQuantity(unchangedSummary)
+  deactivate S
+  UI --> C: Некоректна кількість; 1 позиція, Миша × 1; 500 грн
+  deactivate UI
+  note over S,T: Немає змін позицій або нових PURCHASE_ORDER та ORDER_ITEM.
 end
-S --> UI: invalidQuantity(unchangedSummary)
-deactivate S
-UI --> C: Некоректна кількість; Миша × 1; 500 грн
-deactivate UI
-note over S,T: Після кожної спроби нових PURCHASE_ORDER і ORDER_ITEM немає.
-end
-opt [покупець перериває оформлення до успішного запису]
-C -> UI: Перервати оформлення
-activate UI
-UI -> S: cancelCheckout()
-activate S
-S -> T: clear(sessionId)
-activate T
-T --> S: cleared
-deactivate T
-S --> UI: cancelled
-deactivate S
-UI --> C: Оформлення перервано
-deactivate UI
-note over S,T: Немає нових PURCHASE_ORDER / ORDER_ITEM.
+opt Покупець перериває оформлення до успішного запису
+  C -> UI: Перервати оформлення
+  activate UI
+  UI -> S: cancelCheckout()
+  activate S
+  S -> T: clear(sessionId)
+  activate T
+  T --> S: cleared
+  deactivate T
+  S --> UI: cancelled
+  deactivate S
+  UI --> C: Оформлення перервано
+  deactivate UI
+  note over S,T: Нових PURCHASE_ORDER та ORDER_ITEM немає.
 end
 @enduml
