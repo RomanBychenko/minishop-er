@@ -1,0 +1,39 @@
+@startuml
+left to right direction
+
+actor "Користувач" as User
+actor "Гість" as Guest
+actor "Покупець" as Customer
+
+Guest --|> User
+Customer --|> User
+
+rectangle "Інтернет-магазин MiniShop" {
+
+    usecase "UC-01\nПереглянути товари\nта категорії" as UC01
+
+    usecase "UC-02\nЗареєструватися" as UC02
+
+    usecase "UC-03\nОформити замовлення" as UC03
+
+    usecase "UC-04\nПереглянути підсумок\nзамовлення" as UC04
+
+    usecase "UC-05\nПовторно підтвердити\nзамовлення" as UC05
+
+    usecase "UC-06\nПереглянути власні\nзамовлення та їх деталі" as UC06
+}
+
+User -- UC01
+Guest -- UC02
+Customer -- UC03
+Customer -- UC06
+
+UC03 ..> UC04 : <<include>>
+UC05 ..> UC03 : <<extend>>\n[ціна хоча б одного товару змінилася]
+
+note bottom of Customer
+    Передумова UC-03:
+    покупець авторизований.
+end note
+
+@enduml
