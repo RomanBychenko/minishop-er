@@ -17,7 +17,7 @@ erDiagram
     CUSTOMER {
         string customer_id PK
         string full_name
-        string email
+        string email UK
     }
 
     CATEGORY {
@@ -43,6 +43,13 @@ erDiagram
         decimal unit_price
     }
 ```
+
+## Обмеження унікальності
+
+- Email кожного покупця є унікальним.
+- Комбінація замовлення та товару в ORDER_ITEM є унікальною.
+- При повторному додаванні товару збільшується quantity
+  наявної позиції.
 
 ## Перевірка моделі
 
