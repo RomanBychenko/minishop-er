@@ -1,0 +1,150 @@
+@startuml
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+hide footbox
+autonumber
+title SC-05 — Зміна ціни перед підтвердженням\nUC-03 «Оформити замовлення»
+actor "Customer" as C
+boundary "ShopUI" as UI
+control "OrderService" as S
+participant "TemporaryOrder\n(серверна сесія)" as T
+participant "ProductRepository" as P
+participant "OrderRepository" as R
+database "Database" as DB
+note over C,T
+  Покупець авторизований; customerId і sessionId — з серверної сесії.
+  TemporaryOrder — тимчасовий об'єкт, не сутність ER-моделі.
+end note
+note over C,T
+  Given: Миша × 2 за 500 грн, Клавіатура × 1 за 1000 грн.
+  Покупець бачить 2000 грн.
+end note
+note over P,DB
+  Ціни каталогу змінилися до першого підтвердження.
+  A: Миша 600, Клавіатура 1000 — 2200 грн.
+  B: Миша 600, Клавіатура 800 — 2000 грн.
+  Кожен приклад — окремий прогін Gherkin.
+end note
+loop Кожна спроба покупця до успіху або переривання
+note over C,T: Перед кожною спробою ціни можуть змінитися знову.
+C -> UI: Підтвердити показані позиції та ціни
+activate UI
+UI -> S: confirmOrder()
+activate S
+S -> T: getSnapshot(sessionId)
+activate T
+T --> S: items(productId, quantity, shownPrice)
+deactivate T
+S -> S: isNonEmpty(items)
+alt Позицій немає
+  S -> S: result = emptyOrder
+else Позиції є
+  S -> R: confirmAndSave(customerId, items)
+  activate R
+  R -> DB: beginTransaction()
+  activate DB
+  DB --> R: tx / beginFailed
+  alt Транзакцію не відкрито
+    R -> R: result = saveFailed
+  else Транзакцію відкрито
+    R -> P: getCurrentPricesForUpdate(tx, productIds)
+    activate P
+    P -> DB: readAndLockProductPrices(tx, productIds)
+    DB --> P: currentPrices / error
+    P --> R: currentPrices / error
+    deactivate P
+    alt Не вдалося отримати ціни
+      R -> DB: rollback(tx)
+      DB --> R: rolledBack
+      R -> R: result = saveFailed
+    else Ціни отримано
+      R -> R: comparePricesByProductId(items, currentPrices)
+      alt Хоча б одна ціна відрізняється від shownPrice
+        R -> DB: rollback(tx)
+        DB --> R: rolledBack
+        R -> R: result = pricesChanged(currentPrices)
+      else Усі ціни товарів збігаються
+        R -> R: buildOrder(customerId, NEW, created_at)\nbuildItems(productId, quantity, currentPrice)
+        note over R,DB
+          order_id та item_id — унікальні string.
+          created_at — момент оформлення; один товар — одна позиція.
+          unit_price = перевірена ціна товару.
+        end note
+        R -> DB: insertOrderAndItems(tx, order, items)
+        DB --> R: inserted / error
+        opt Запис завершився успішно
+          R -> DB: commit(tx)
+          DB --> R: committed(orderId) / notCommitted(error)
+        end
+        alt Commit успішний
+          R -> R: result = success(orderId)
+        else Помилка запису або commit не відбувся
+          R -> DB: rollbackIfActive(tx)
+          DB --> R: noPartialRecords
+          R -> R: result = saveFailed
+        end
+      end
+    end
+  end
+  deactivate DB
+  R --> S: result
+  deactivate R
+  note over S,DB: Транзакцію завершено; блокування знято до відповіді покупцю.
+  S -> T: applyConfirmationResult(sessionId, result)
+  activate T
+  alt result = pricesChanged
+    T -> T: replaceShownPrices(currentPrices)\ncalculateTotal()
+    note right of T: Товари й кількості без змін; нових записів немає.
+  else result = success
+    T -> T: clear()
+  else result = saveFailed
+    note right of T: Позиції залишаються для повторної спроби.
+  end
+  T --> S: updatedSummary / cleared / unchanged
+  deactivate T
+  opt result = pricesChanged
+    S -> S: result = reconfirmRequired(updatedSummary)
+  end
+end
+S --> UI: result
+deactivate S
+alt Потрібне повторне підтвердження
+  UI --> C: Оновлені ціни та сума; підтвердьте повторно
+  note over C,T
+    При першій успішній перевірці цін за Gherkin:
+    A: 2 × 600 + 1 × 1000 = 2200 грн.
+    B: 2 × 600 + 1 × 800 = 2000 грн.
+    В обох прикладах ціни змінилися, потрібне повторне підтвердження.
+    У сесії дві позиції; кількості 2 і 1; нових записів немає.
+  end note
+else Замовлення збережено
+  UI --> C: Замовлення оформлено; номер orderId
+  note over R,DB
+    Для повторного підтвердження незмінних цін A або B:
+    Один PURCHASE_ORDER поточного покупця зі статусом NEW.
+    Два ORDER_ITEM: Миша (2, 600), Клавіатура (1, 1000 для A або 800 для B).
+    Сума за unit_price: 2200 грн (A) або 2000 грн (B).
+  end note
+else Помилка збереження
+  UI --> C: Не вдалося зберегти; можна повторити
+else Замовлення порожнє
+  UI --> C: Порожнє замовлення оформити неможливо
+end
+deactivate UI
+end
+opt Покупець перериває оформлення до успішного запису
+  C -> UI: Перервати оформлення
+  activate UI
+  UI -> S: cancelCheckout()
+  activate S
+  S -> T: clear(sessionId)
+  activate T
+  T --> S: cleared
+  deactivate T
+  S --> UI: cancelled
+  deactivate S
+  UI --> C: Оформлення перервано
+  deactivate UI
+  note over S,T: Нових PURCHASE_ORDER та ORDER_ITEM немає.
+end
+@enduml

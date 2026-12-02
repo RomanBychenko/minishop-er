@@ -1,0 +1,59 @@
+@startuml
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+hide footbox
+autonumber
+title SC-03 — Спроба оформити порожнє замовлення\nUC-03 «Оформити замовлення»
+actor "Customer" as C
+boundary "ShopUI" as UI
+control "OrderService" as S
+participant "TemporaryOrder\n(серверна сесія)" as T
+note over C,T
+  Покупець авторизований; customerId і sessionId — з серверної сесії.
+  TemporaryOrder не є постійною сутністю ER-моделі.
+end note
+note over T: Given: Миша × 1 за 500 грн.
+C -> UI: Видалити Мишу
+activate UI
+UI -> S: removeItem(mouseId)
+activate S
+S -> T: removeItem(sessionId, mouseId)
+activate T
+T -> T: calculateTotal()
+T --> S: summary(items, total)
+deactivate T
+S --> UI: summary(0 позицій; 0 грн)
+deactivate S
+UI --> C: 0 позицій; 0 грн
+deactivate UI
+C -> UI: Підтвердити порожнє замовлення
+activate UI
+UI -> S: confirmOrder()
+activate S
+S -> T: getSnapshot(sessionId)
+activate T
+T --> S: emptyList
+deactivate T
+note over S,T: За сценарієм items порожні після видалення останньої позиції.
+S -> S: isNonEmpty(items) = false
+S --> UI: emptyOrder
+deactivate S
+UI --> C: Порожнє замовлення оформити неможливо
+deactivate UI
+note over S,T: PURCHASE_ORDER та ORDER_ITEM не створюються.
+opt Покупець перериває оформлення до успішного запису
+  C -> UI: Перервати оформлення
+  activate UI
+  UI -> S: cancelCheckout()
+  activate S
+  S -> T: clear(sessionId)
+  activate T
+  T --> S: cleared
+  deactivate T
+  S --> UI: cancelled
+  deactivate S
+  UI --> C: Оформлення перервано
+  deactivate UI
+  note over S,T: Нових PURCHASE_ORDER та ORDER_ITEM немає.
+end
+@enduml
