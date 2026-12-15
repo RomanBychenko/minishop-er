@@ -1,0 +1,92 @@
+@startuml
+title MiniShop — Component Diagram · V1
+top to bottom direction
+skinparam componentStyle uml2
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 14
+skinparam nodesep 32
+skinparam ranksep 62
+skinparam linetype polyline
+skinparam roundcorner 5
+
+actor "Користувач" as User
+rectangle "MiniShop System" as System {
+  package "UI" as UI {
+    component "ShopUI\nКаталог · реєстрація · замовлення" as ShopUI
+  }
+  ' Leading spaces shift labels off vertical connectors (layout only).
+  interface "                        HTTP API" as IHttp
+  component "MiniShop Backend" as Backend {
+    portin "                        HTTP in" as HttpIn
+    package "API" as API {
+      component "Router" as Router
+      component "AuthMiddleware\nПеревірка сесії" as Auth
+      component "CatalogController" as CatalogC
+      component "CustomerController" as CustomerC
+      component "OrderController" as OrderC
+    }
+    package "Services" as Services {
+      component "CatalogService\nUC-01" as CatalogS
+      component "CustomerService\nUC-02" as CustomerS
+      component "OrderService\nUC-03–UC-06" as OrderS
+    }
+    package "Data Access" as DA {
+      component "CustomerRepository\nCUSTOMER" as CustomerR
+      component "ProductRepository\nCATEGORY, PRODUCT" as ProductR
+      component "OrderRepository\nPURCHASE_ORDER, ORDER_ITEM" as OrderR
+      component "TemporaryOrder\nСерверна сесія" as Temp
+    }
+    portout "                        SQL out" as SqlOut
+  }
+  interface "                        SQL" as ISql
+  database "MiniShop DB\n5 сутностей" as DB
+}
+User -down-> ShopUI
+ShopUI -down-( IHttp
+HttpIn -up-() IHttp
+HttpIn -down-> Router : <<delegate>>
+
+Router ..> Auth
+Router ..> CatalogC
+Router ..> CustomerC
+Router ..> OrderC
+CatalogC -down..> CatalogS
+CustomerC -down..> CustomerS
+OrderC -down..> OrderS
+CatalogS -down..> ProductR
+CustomerS -down..> CustomerR
+OrderS -down..> Temp
+OrderS -down..> ProductR
+OrderS -down..> OrderR
+OrderR -left..> ProductR
+CustomerR -down..> SqlOut
+ProductR -down..> SqlOut
+OrderR -down..> SqlOut
+SqlOut -down-( ISql
+DB -up-() ISql
+
+' Hidden constraints govern layout only; they are not dependencies.
+Temp -[hidden]right- OrderR
+OrderR -[hidden]right- ProductR
+ProductR -[hidden]right- CustomerR
+OrderS -[hidden]right- CatalogS
+CatalogS -[hidden]right- CustomerS
+Auth -[hidden]right- OrderC
+OrderC -[hidden]right- CatalogC
+CatalogC -[hidden]right- CustomerC
+
+legend bottom
+  **Архітектурні обмеження**
+  AuthMiddleware перевіряє авторизовану сесію; customerId — із сесії.
+  OrderService: додатна ціла кількість; некоректна не змінює сесію; порожнє замовлення заборонене.
+  TemporaryOrder: одна позиція на товар, кількість і показана ціна; ізоляція серверної сесії.
+  У стані очікування повторного підтвердження редагування недоступне.
+  OrderRepository обмежує список і деталі за власником (NFR-07).
+  OrderRepository керує спільною транзакцією; ProductRepository читає та блокує ціни всіх позицій.
+  Зміна будь-якої ціни → rollback, новий підсумок і повторне підтвердження навіть за незмінної суми.
+  Збіг цін → атомарний запис PURCHASE_ORDER (NEW) та ORDER_ITEM (unit_price = перевірена ціна).
+  При помилці — rollback, якщо транзакція активна; часткових записів немає, позиції збережено.
+  Очікування без транзакції; очищення після успішного commit або переривання.
+endlegend
+@enduml
