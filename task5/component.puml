@@ -1,11 +1,11 @@
 @startuml
-title MiniShop — Component Diagram · V1
+title MiniShop — Component Diagram · V2
 top to bottom direction
 skinparam componentStyle uml2
 skinparam shadowing false
 skinparam defaultFontName DejaVu Sans
 skinparam defaultFontSize 14
-skinparam nodesep 32
+skinparam nodesep 64
 skinparam ranksep 62
 skinparam linetype polyline
 skinparam roundcorner 5
@@ -67,9 +67,8 @@ SqlOut -down-( ISql
 DB -up-() ISql
 
 ' Hidden constraints govern layout only; they are not dependencies.
-Temp -[hidden]right- OrderR
-OrderR -[hidden]right- ProductR
-ProductR -[hidden]right- CustomerR
+OrderR -[hidden]right- Temp
+Temp -[hidden]right- CustomerR
 OrderS -[hidden]right- CatalogS
 CatalogS -[hidden]right- CustomerS
 Auth -[hidden]right- OrderC
@@ -78,13 +77,15 @@ CatalogC -[hidden]right- CustomerC
 
 legend bottom
   **Архітектурні обмеження**
-  AuthMiddleware перевіряє авторизовану сесію; customerId — із сесії.
-  OrderService: додатна ціла кількість; некоректна не змінює сесію; порожнє замовлення заборонене.
+  AuthMiddleware перевіряє авторизовану серверну сесію лише для захищених операцій.
+  OrderService отримує customerId поточного покупця із серверної сесії.
+  OrderService: додатна ціла кількість; некоректна не змінює сесію; порожнє замовлення не оформлюється.
   TemporaryOrder: одна позиція на товар, кількість і показана ціна; ізоляція серверної сесії.
   У стані очікування повторного підтвердження редагування недоступне.
-  OrderRepository обмежує список і деталі за власником (NFR-07).
+  OrderRepository фільтрує список і деталі замовлень за власником (NFR-07).
   OrderRepository керує спільною транзакцією; ProductRepository читає та блокує ціни всіх позицій.
-  Зміна будь-якої ціни → rollback, новий підсумок і повторне підтвердження навіть за незмінної суми.
+  Зміна будь-якої ціни → rollback без записів, оновлення показаних цін і підсумку.
+  Повторне підтвердження потрібне навіть за незмінної загальної суми.
   Збіг цін → атомарний запис PURCHASE_ORDER (NEW) та ORDER_ITEM (unit_price = перевірена ціна).
   При помилці — rollback, якщо транзакція активна; часткових записів немає, позиції збережено.
   Очікування без транзакції; очищення після успішного commit або переривання.
