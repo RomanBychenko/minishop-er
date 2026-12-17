@@ -42,4 +42,24 @@
 - Візуально оглянуто SVG V2 через Inkscape: текст і блоки читабельні, ненавмисних накладень стрілок на текст або компоненти не знайдено.
 - [Трасування](traceability.md) актуалізовано; архітектурні рішення, сутності та бізнес-правила без змін.
 
-Висновок: V2 відповідає шести критеріям актуальної специфікації. На рівні діаграми подальші зміни не потрібні. Власний локальний прогін студентом на Windows та SHA комітів фіксуються окремо після виконання. Реальний застосунок і навантажувальні характеристики не тестувалися.
+Висновок: V2 відповідає шести критеріям актуальної специфікації. На рівні діаграми подальші зміни не потрібні. Локальний прогін на Windows і SHA комітів зафіксовано нижче. Реальний застосунок і навантажувальні характеристики не тестувалися.
+
+
+## Локальна перевірка та коміти
+
+За виводом PowerShell студента:
+
+- PlantUML 1.2026.11beta1 (84e23a1), Graphviz 2.44.1.
+- `java -jar "$HOME/Downloads/plantuml.jar" -checkonly task5/component.puml` — exit code 0.
+- `java -jar "$HOME/Downloads/plantuml.jar" -tsvg -o "$env:TEMP/minishop-task5-v2" task5/component.puml` — exit code 0.
+- Повторний локальний рендер збережено в тимчасовій папці, оригінальний SVG у репозиторії не перезаписано. Побайтову ідентичність доведено для PlantUML 1.2025.10; для локальної beta-версії хеші не порівнювались.
+- Стан робочого дерева після комітів — чистий.
+
+| Етап | Коміт |
+|---|---|
+| Початкова специфікація | [9bdc337](https://github.com/RomanBychenko/minishop-er/commit/9bdc337) |
+| Уточнення 11 архітектурних рішень | [c24373e](https://github.com/RomanBychenko/minishop-er/commit/c24373e) |
+| Component Diagram V1 | [f78a1a5](https://github.com/RomanBychenko/minishop-er/commit/f78a1a5) |
+| Аудит V1 та уточнення критеріїв 4–5 | [9e264d3](https://github.com/RomanBychenko/minishop-er/commit/9e264d3) |
+| Виправлення V2 (усі 3 зауваження) | [11b07c1](https://github.com/RomanBychenko/minishop-er/commit/11b07c1) |
+| ADR | [be24ba4](https://github.com/RomanBychenko/minishop-er/commit/be24ba4) |
