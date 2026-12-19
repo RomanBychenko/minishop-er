@@ -25,12 +25,12 @@ MiniShop містить ShopUI, один Backend (API, Services, Data Access) і
 
 ## Контракти та залежності
 
-ShopUI потребує HTTP API, який Backend надає через порт HTTP in із делегуванням Router. Backend потребує SQL через порт SQL out; DB надає SQL (provided/required-інтерфейс; у наступній ітерації планується заміна SQL lollipop на пряму залежність від БД). Внутрішні залежності йдуть вниз або в межах шару:
+ShopUI потребує HTTP API, який Backend надає через порт HTTP in із делегуванням Router. Взаємодія з єдиною базою даних MiniShop DB показана через порт SQL out і пряму пунктирну залежність від нього до MiniShop DB (без SQL lollipop / provided/required-інтерфейсу). Згідно з §11.4 лекції №11, lollipop/socket доцільно використовувати на межах підсистем або коли є кілька реалізацій інтерфейсу; для єдиної БД у межах однієї системи така формалізація є зайвою абстракцією й лише ускладнює читання діаграми (хоча сама UML-нотація не є помилковою). Внутрішні залежності йдуть вниз або в межах шару:
 - Router → AuthMiddleware і три контролери
 - кожен контролер → відповідний сервіс
 - CatalogService → ProductRepository; CustomerService → CustomerRepository;
 - OrderService → TemporaryOrder, ProductRepository, OrderRepository; OrderRepository → ProductRepository
-- усі три репозиторії → DB через SQL out
+- усі три репозиторії → MiniShop DB через порт SQL out (пряма залежність)
 
 ## Правила
 
@@ -41,7 +41,7 @@ ShopUI потребує HTTP API, який Backend надає через пор�
 ## Критерії прийняття
 
 1. PlantUML Component Diagram та SVG; перевірка синтаксису і рендеринг — код 0
-2. Усі 13 компонентів (включно з TemporaryOrder у шарі Services), шари, межі, одна DB, правильні provided/required-інтерфейси, порти та залежності
+2. Усі 13 компонентів (включно з TemporaryOrder у шарі Services), шари, межі, одна DB, provided/required-інтерфейс для HTTP API, порти (HTTP in, SQL out), пряма залежність від SQL out до MiniShop DB (без SQL lollipop) та внутрішні залежності
 3. Трасування до завдань 1–4; охоплення UC-01–06, SC-01–05 і чинних NFR
 4. Збережено NFR-07, сесію, транзакційність і бізнес-правила (у підписах явно видно захищені операції, отримання customerId, заборону порожнього замовлення та оновлення показаних цін)
 5. Читабельні шари, підписи й зв'язки без перекриття тексту, компонентів і ліній; стрілка OrderRepository → ProductRepository з'єднує бокові межі з помітним проміжком
