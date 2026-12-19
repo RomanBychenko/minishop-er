@@ -9,15 +9,15 @@
 Горизонтальні шари розташовано згори донизу — так звичніше й простіше читати напрямок викликів і залежностей від інтерфейсу до даних:
 - UI: ShopUI
 - API: Router, AuthMiddleware, CatalogController, CustomerController, OrderController
-- Services: CatalogService (UC-01), CustomerService (UC-02), OrderService (UC-03–UC-06)
-- Data Access: CustomerRepository (CUSTOMER), ProductRepository (CATEGORY, PRODUCT), OrderRepository (PURCHASE_ORDER, ORDER_ITEM), TemporaryOrder (серверна сесія)
+- Services: CatalogService (UC-01), CustomerService (UC-02), OrderService (UC-03–UC-06), TemporaryOrder (серверна сесія)
+- Data Access: CustomerRepository (CUSTOMER), ProductRepository (CATEGORY, PRODUCT), OrderRepository (PURCHASE_ORDER, ORDER_ITEM)
 - DB: MiniShop DB
 
 Обґрунтування структури:
 - Один Backend достатній для навчального проєкту й не ускладнює розгортання.
 - Три контролери та три сервіси розділяють каталог, реєстрацію й замовлення, щоб не зливати все в один клас
 - Три репозиторії згруповані за пов'язаними сутностями та сценаріями даних, бо окремий репозиторій на кожну ER-сутність зайвий
-- TemporaryOrder поки залишається в Data Access (у наступній ітерації планується перенесення до Services через бізнес-логіку розрахунку вартості)
+- TemporaryOrder перенесено до Services, оскільки цей компонент виконує бізнес-логіку розрахунку вартості (calculateTotal()) та оновлення підсумку й позицій, а не лише зберігає дані
 
 ## Межі системи
 
@@ -41,9 +41,8 @@ ShopUI потребує HTTP API, який Backend надає через пор�
 ## Критерії прийняття
 
 1. PlantUML Component Diagram та SVG; перевірка синтаксису і рендеринг — код 0
-2. Усі 13 компонентів, шари, межі, одна DB, правильні provided/required-інтерфейси, порти та залежності
+2. Усі 13 компонентів (включно з TemporaryOrder у шарі Services), шари, межі, одна DB, правильні provided/required-інтерфейси, порти та залежності
 3. Трасування до завдань 1–4; охоплення UC-01–06, SC-01–05 і чинних NFR
 4. Збережено NFR-07, сесію, транзакційність і бізнес-правила (у підписах явно видно захищені операції, отримання customerId, заборону порожнього замовлення та оновлення показаних цін)
 5. Читабельні шари, підписи й зв'язки без перекриття тексту, компонентів і ліній; стрілка OrderRepository → ProductRepository з'єднує бокові межі з помітним проміжком
 6. Поза обсягом: оплата, доставка, Redis, черги, зовнішні інтеграції, нові функції або ER-сутності та механізм отримання сесії
-
