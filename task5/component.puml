@@ -1,5 +1,5 @@
 @startuml
-title MiniShop — Component Diagram · V2
+title MiniShop — Component Diagram · V3
 top to bottom direction
 skinparam componentStyle uml2
 skinparam shadowing false
@@ -30,16 +30,15 @@ rectangle "MiniShop System" as System {
       component "CatalogService\nUC-01" as CatalogS
       component "CustomerService\nUC-02" as CustomerS
       component "OrderService\nUC-03–UC-06" as OrderS
+      component "TemporaryOrder\nСерверна сесія" as Temp
     }
     package "Data Access" as DA {
       component "CustomerRepository\nCUSTOMER" as CustomerR
       component "ProductRepository\nCATEGORY, PRODUCT" as ProductR
       component "OrderRepository\nPURCHASE_ORDER, ORDER_ITEM" as OrderR
-      component "TemporaryOrder\nСерверна сесія" as Temp
     }
     portout "                        SQL out" as SqlOut
   }
-  interface "                        SQL" as ISql
   database "MiniShop DB\n5 сутностей" as DB
 }
 User -down-> ShopUI
@@ -47,42 +46,42 @@ ShopUI -down-( IHttp
 HttpIn -up-() IHttp
 HttpIn -down-> Router : <<delegate>>
 
-Router ..> Auth
+Router ..> Auth : перевірка сесії\n← довірений customerId
 Router ..> CatalogC
 Router ..> CustomerC
-Router ..> OrderC
+Router ..> OrderC : перевірений контекст\n(customerId)
 CatalogC -down..> CatalogS
 CustomerC -down..> CustomerS
-OrderC -down..> OrderS
+OrderC -down..> OrderS : перевірений\nконтекст (customerId)
 CatalogS -down..> ProductR
 CustomerS -down..> CustomerR
-OrderS -down..> Temp
+OrderS -right..> Temp
 OrderS -down..> ProductR
-OrderS -down..> OrderR
+OrderS -down..> OrderR : довірений\ncustomerId
 OrderR -left..> ProductR
 CustomerR -down..> SqlOut
 ProductR -down..> SqlOut
 OrderR -down..> SqlOut
-SqlOut -down-( ISql
-DB -up-() ISql
+SqlOut -down..> DB
 
 ' Hidden constraints govern layout only; they are not dependencies.
-OrderR -[hidden]right- Temp
-Temp -[hidden]right- CustomerR
-OrderS -[hidden]right- CatalogS
-CatalogS -[hidden]right- CustomerS
+OrderR -[hidden]right- CustomerR
+CatalogS -[hidden]right- OrderS
+Temp -[hidden]right- CustomerS
 Auth -[hidden]right- OrderC
 OrderC -[hidden]right- CatalogC
 CatalogC -[hidden]right- CustomerC
 
 legend bottom
   **Архітектурні обмеження**
-  AuthMiddleware перевіряє авторизовану серверну сесію лише для захищених операцій.
-  OrderService отримує customerId поточного покупця із серверної сесії.
+  AuthMiddleware перевіряє серверну сесію лише для захищених операцій та отримує довірений customerId.
+  Контекст: AuthMiddleware → Router → OrderController → OrderService → OrderRepository (customerId).
+  customerId від ShopUI не є доказом права доступу; використовується лише контекст із серверної сесії.
   OrderService: додатна ціла кількість; некоректна не змінює сесію; порожнє замовлення не оформлюється.
-  TemporaryOrder: одна позиція на товар, кількість і показана ціна; ізоляція серверної сесії.
+  TemporaryOrder: оновлення позицій і підсумку (calculateTotal()); ізольована серверна сесія.
+  Одна позиція на товар, кількість і показана ціна.
   У стані очікування повторного підтвердження редагування недоступне.
-  OrderRepository фільтрує список і деталі замовлень за власником (NFR-07).
+  OrderRepository фільтрує список і деталі замовлень виключно за власником (NFR-07).
   OrderRepository керує спільною транзакцією; ProductRepository читає та блокує ціни всіх позицій.
   Зміна будь-якої ціни → rollback без записів, оновлення показаних цін і підсумку.
   Повторне підтвердження потрібне навіть за незмінної загальної суми.
